@@ -1,4 +1,4 @@
-const CACHE = 'lptt-v3';
+const CACHE = 'lptt-v5';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

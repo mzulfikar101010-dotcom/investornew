@@ -392,7 +392,10 @@ nav button.on svg{background:var(--tonal);color:var(--tonal-ink)}
       <h2 style="margin-top:8px">Koneksi TikTok Shop</h2>
       <div class="card" style="padding:6px 16px" id="ttsBox"><div class="count">Memuat…</div></div>
       <button class="btn ghost" id="btnTts" style="margin-top:10px">Sinkron TikTok sekarang</button>
-      <button class="btn" id="btnCmp" style="margin-top:8px">Cocokkan dengan data manual</button>
+      <button class="btn ghost" id="btnTest" style="margin-top:8px">Tes data TikTok</button>
+      <h2>Data dari aplikasi lama</h2>
+      <div class="card" id="lamaBox"><div class="count">Memuat…</div></div>
+      <button class="btn" id="btnCmp" style="margin-top:10px">Cocokkan dengan data manual</button>
       <h2>Unggah manual (Shopee)</h2>
       <div class="dzs">
         <label class="drop dz wide" data-t="Shopee"><input type="file" accept=".xlsx,.xls,.csv" multiple><b>Toko Shopee</b><span class="dzs-s">Tarik file ke sini atau ketuk</span></label>
@@ -716,7 +719,7 @@ function openSheet(id){
 }
 function closeSheet(){
   $('#sheet').classList.remove('on'); $('#ov').classList.remove('on');
-  cmp=null;
+  cmp=null; ks=null;
   if(prod){ const ch=prod.changed; prod=null; if(ch){ S.ver=''; refresh(); } }
   if(cal){ if(cal.a) S[cal.k+'2']=S[cal.k+'1']; cal=null; S.shown=60; renderOrders(); }
 }
@@ -1114,18 +1117,84 @@ async function loadHist(){
 }
 
 /* ═════ Koneksi TikTok Shop (admin) ═════ */
+let TS=null, ks=null;
 function drawTts(j){
   const box=$('#ttsBox'); if(!j||!j.ok){ box.innerHTML='<div class="count err">Gagal memuat status koneksi.</div>'; return; }
+  TS=j;
+  const a=(x,l)=>`<button type="button" data-${x} style="color:var(--brand);font-weight:600;font-size:14px;white-space:nowrap;padding:6px 0 6px 10px">${l}</button>`;
   box.innerHTML = j.toko.map(t=>{
     let sub, act='';
-    if(!t.siap) sub='Isi App key, secret &amp; Service ID di Script Properties dulu';
+    if(!t.siap) sub='Belum diatur. Tekan <b>Atur</b> lalu isi App key, App secret &amp; Service ID dari Partner Center.';
     else if(!t.terhubung) sub='Belum dihubungkan';
     else sub=(t.nama?esc(t.nama)+' · ':'')+(t.at?'sinkron '+esc(t.at)+' · '+nf(t.baru)+' baru, '+nf(t.ubah)+' diperbarui'+(t.lanjut?' · berlanjut…':''):'menunggu sinkron pertama');
     if(t.err) sub+=`<br><span style="color:var(--retur)">Error ${esc(t.errAt)}: ${esc(t.err)}</span>`;
     if(t.siap&&t.link) act=`<a href="${esc(t.link)}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600;font-size:14px;white-space:nowrap">${t.terhubung?'Hubungkan ulang':'Hubungkan'}</a>`;
+    act+=a(`ks="${esc(t.toko)}"`,'Atur');
     return `<div class="pr"><span class="dot" style="background:${t.terhubung&&!t.err?'var(--selesai)':t.terhubung?'var(--diproses)':'var(--unpaid)'}"></span><span class="t">Toko ${esc(t.toko)}<small>${sub}</small></span>${act}</div>`;
-  }).join('') + (j.trigger?'':'<div class="count" style="color:var(--retur)">Sinkron otomatis belum aktif: jalankan pasangSinkronOtomatis di editor Apps Script.</div>');
+  }).join('') + `<div class="count" style="text-align:left">${j.trigger?'Sinkron otomatis aktif: tiap 30 menit.':'Sinkron otomatis aktif sendiri setelah ada toko yang terhubung.'}</div>`;
+  drawLama(j.lama);
 }
+/* Atur kunci toko (pengganti Script Properties) */
+function ksOpen(toko){
+  const t=TS.toko.find(x=>x.toko===toko); ks={toko};
+  $('#sheet').innerHTML=`<div class="grab"></div><div class="cal-top"><b>Kunci TikTok · Toko ${esc(toko)}</b></div>
+    <div class="hint"><span>Salin dari Partner Center › app toko ini › <b>Credentials</b>. Service ID = angka "ID" di bawah nama app.</span></div>
+    <div class="fm"><input id="ksKey" placeholder="App key" autocomplete="off" value="${esc(t.key||'')}">
+      <input id="ksSec" type="password" placeholder="${t.adaSecret?'App secret (kosongkan bila tidak diganti)':'App secret'}" autocomplete="new-password">
+      <input id="ksSid" inputmode="numeric" placeholder="Service ID" autocomplete="off" value="${esc(t.sid||'')}">
+      <button class="btn" id="ksGo" type="button">Simpan</button><div class="err" id="ksE"></div>
+      ${t.terhubung?`<button class="lnk" id="ksOff" type="button">Putuskan toko ini</button>`:''}</div>`;
+  $('#ov').classList.add('on'); requestAnimationFrame(()=>$('#sheet').classList.add('on'));
+}
+$('#ttsBox').addEventListener('click',e=>{ const b=e.target.closest('[data-ks]'); if(b) ksOpen(b.dataset.ks); });
+$('#sheet').addEventListener('click',async e=>{
+  if(!ks) return;
+  if(e.target.closest('#ksGo')){
+    const b=$('#ksGo'), E=$('#ksE'); b.disabled=true; b.textContent='Menyimpan…'; E.textContent='';
+    try{ const j=await api({a:'ttsKeys',t:S.token,toko:ks.toko,key:$('#ksKey').value,secret:$('#ksSec').value,sid:$('#ksSid').value});
+      if(!j.ok) throw new Error(j.err||'gagal'); drawTts(j.status); closeSheet(); toast('Kunci Toko '+ks.toko+' tersimpan'); }
+    catch(x){ if(x.message!=='auth'){ E.textContent=x.message; b.disabled=false; b.textContent='Simpan'; } }
+  }
+  if(e.target.closest('#ksOff')){
+    if(!confirm('Putuskan Toko '+ks.toko+'? Pesanannya yang sudah ada tetap tersimpan. Sinkron berhenti sampai dihubungkan lagi.')) return;
+    try{ const j=await api({a:'ttsPutus',t:S.token,toko:ks.toko}); if(!j.ok) throw new Error(j.err||'gagal'); drawTts(j.status); closeSheet(); toast('Toko diputuskan'); }
+    catch(x){ if(x.message!=='auth') toast('Gagal: '+x.message); }
+  }
+});
+/* Tes data TikTok (pengganti tesTikTok di editor) */
+$('#btnTest').onclick=async()=>{
+  const b=$('#btnTest'); b.disabled=true; b.textContent='Memeriksa…';
+  try{ const j=await api({a:'ttsTest',t:S.token}); if(!j.ok) throw new Error(j.err||'gagal');
+    const H=j.hasil.length?j.hasil.map(x=>x.err?`<p><b>Toko ${esc(x.toko)}</b>: <span style="color:var(--retur)">${esc(x.err)}</span></p>`
+      :`<p style="margin:14px 0 6px"><b>Toko ${esc(x.toko)}</b> · ${nf(x.total7hari)} pesanan berubah 7 hari terakhir</p><pre style="white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--soft);border-radius:12px;padding:10px;margin:0">${esc(JSON.stringify({api:x.api,baris:x.baris},null,1))}</pre>`).join(''):'<p>Belum ada toko yang terhubung.</p>';
+    ks={}; $('#sheet').innerHTML=`<div class="grab"></div><div class="cal-top"><b>Tes data TikTok</b></div><div class="hint"><span>Kirim screenshot ini ke Claude untuk dicek. Tidak ada data pembeli di sini.</span></div>${H}`;
+    $('#ov').classList.add('on'); requestAnimationFrame(()=>$('#sheet').classList.add('on'));
+  }catch(x){ if(x.message!=='auth') toast('Gagal: '+x.message); }
+  b.disabled=false; b.textContent='Tes data TikTok';
+};
+/* Impor dari aplikasi lama */
+function drawLama(L){
+  L=L||{}; const last=L.last;
+  $('#lamaBox').innerHTML=`<div class="fm" style="gap:8px">
+    <span style="font-size:13px;color:var(--mute)">Salin pesanan toko lain, pemilik, penarikan &amp; produk tidak dihitung dari aplikasi lama dengan sekali klik.${(L.lewat||[]).length?` Toko yang sudah terhubung TikTok (<b>${esc(L.lewat.join(', '))}</b>) dilewati, karena datanya diambil langsung dari TikTok.`:''} Aplikasi lama tidak diubah. Aman diulang (tidak dobel).</span>
+    <input id="lamaLink" placeholder="${L.ada?'Link Sheet lama tersimpan (isi untuk mengganti)':'Tempel link Google Sheet aplikasi lama'}" autocomplete="off">
+    <button class="btn" id="lamaGo" type="button" style="margin-top:0">Impor sekarang</button>
+    <div class="pr" style="border:0;padding:4px 0"><span class="t">Impor otomatis tiap malam<small>Jam 23.00, selama masih upload manual di aplikasi lama</small></span><button type="button" class="sw${L.auto?' on':''}" id="lamaAuto" aria-label="Impor otomatis"></button></div>
+    <div class="count" style="text-align:left;margin:0">${last?(last.err?`<span style="color:var(--retur)">Gagal ${esc(last.at)}: ${esc(last.err)}</span>`:`Terakhir ${esc(last.at)}: ${esc(String(last.ring||'').replace('Impor aplikasi lama: ',''))}`):'Belum pernah impor.'}</div></div>`;
+}
+$('#lamaBox').addEventListener('click',async e=>{
+  if(e.target.closest('#lamaGo')){
+    const b=$('#lamaGo'); b.disabled=true; b.textContent='Mengimpor… (1–3 menit, jangan ditutup)';
+    try{ const j=await api({a:'impor',t:S.token,link:$('#lamaLink').value}); drawLama(j.lama); if(!j.ok) throw new Error(j.err||'gagal');
+      toast('Impor selesai'); S.ver=''; await refresh(); loadHist(); }
+    catch(x){ if(x.message!=='auth') toast('Gagal impor: '+x.message); const g=$('#lamaGo'); if(g){ g.disabled=false; g.textContent='Impor sekarang'; } }
+  }
+  if(e.target.closest('#lamaAuto')){
+    const on=!e.target.closest('#lamaAuto').classList.contains('on');
+    try{ const j=await api({a:'imporAuto',t:S.token,on}); if(!j.ok) throw new Error(j.err||'gagal'); drawLama(j.lama); toast(on?'Impor otomatis aktif (23.00)':'Impor otomatis dimatikan'); }
+    catch(x){ if(x.message!=='auth') toast(x.message); }
+  }
+});
 async function loadTts(){ try{ drawTts(await api({a:'ttsStatus',t:S.token})); }catch(e){ if(e.message!=='auth') drawTts(null); } }
 $('#btnTts').onclick = async () => {
   const b=$('#btnTts'); b.disabled=true; b.textContent='Menyinkron… (bisa sampai beberapa menit)';
