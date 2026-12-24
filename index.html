@@ -981,14 +981,19 @@ function parseSheet(aoa){
     const r=aoa[i], id=String(r[ix['Order ID']]??'').trim(); if(!/^\d{6,}$/.test(id)) continue;
     const g=k=>{ const j=ix[MAP[k]]; return j===undefined?'':String(r[j]??'').trim(); };
     const prev=by.get(id);
+    const rq=+String(r[ix['Sku Quantity of return']]??'').replace(/[^\d.-]/g,'')||0, rf=+String(r[ix['Order Refund Amount']]??'').replace(/[^\d.-]/g,'')||0;
     if(prev){ // pesanan dengan beberapa SKU: gabungkan
       const p=g('product'); if(p && !prev.product.includes(p)) prev.product+=' ‖ '+p;
-      prev.qty=String((+prev.qty||0)+(+g('qty')||0)); if(!prev.ctype) prev.ctype=g('ctype'); continue;
+      prev.qty=String((+prev.qty||0)+(+g('qty')||0)); if(!prev.ctype) prev.ctype=g('ctype'); prev._rq+=rq; prev._rf=Math.max(prev._rf,rf); continue;
     }
-    const o={id}; for(const k in MAP) o[k]=g(k);
+    const o={id,_rq:rq,_rf:rf}; for(const k in MAP) o[k]=g(k);
     ['created','paid','rts','shipped','delivered','cancelled'].forEach(k=>o[k]=iso(r[ix[MAP[k]]]));
     by.set(id,o);
   }
+  // Selesai + Return/Refund tapi tidak ada barang kembali & refund Rp0 = pengajuan retur tidak jadi → dihitung Selesai (uang cair).
+  // '~' memberi tahu server untuk menghapus tanda retur yang mungkin sudah tersimpan.
+  const adaKolom = ix['Sku Quantity of return']!==undefined && ix['Order Refund Amount']!==undefined;
+  by.forEach(o=>{ if(adaKolom && /selesai|complete/i.test(o.status) && /retur|return|refund/i.test(o.ctype) && !o._rq && !o._rf) o.ctype='~'; delete o._rq; delete o._rf; });
   return [...by.values()];
 }
 /* Versi terbaru = pesanan dengan tanggal kejadian paling baru (dibuat/dibayar/dikemas/dikirim/sampai/batal).
