@@ -1132,6 +1132,7 @@ function drawTts(j){
     if(!t.siap) sub='Belum diatur. Tekan <b>Atur</b> lalu isi App key, App secret &amp; Service ID dari Partner Center.';
     else if(!t.terhubung) sub='Belum dihubungkan';
     else sub=(t.nama?esc(t.nama)+' · ':'')+(t.at?'sinkron '+esc(t.at)+' · '+nf(t.baru)+' baru, '+nf(t.ubah)+' diperbarui'+(t.lanjut?' · berlanjut…':''):'menunggu sinkron pertama');
+    if(t.terhubung) sub+= t.retOk ? `<br>Retur dibaca sampai ${esc(t.retSampai)}` : `<br><span style="color:var(--diproses)">Perbaikan retur belum berjalan, tekan Sinkron TikTok sekarang</span>`;
     if(t.err) sub+=`<br><span style="color:var(--retur)">Error ${esc(t.errAt)}: ${esc(t.err)}</span>`;
     if(t.siap&&t.link) act=`<a href="${esc(t.link)}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:600;font-size:14px;white-space:nowrap">${t.terhubung?'Hubungkan ulang':'Hubungkan'}</a>`;
     act+=a(`ks="${esc(t.toko)}"`,'Atur');
@@ -1167,16 +1168,24 @@ $('#sheet').addEventListener('click',async e=>{
   }
 });
 /* Tes data TikTok (pengganti tesTikTok di editor) */
-$('#btnTest').onclick=async()=>{
-  const b=$('#btnTest'); b.disabled=true; b.textContent='Memeriksa…';
-  try{ const j=await api({a:'ttsTest',t:S.token}); if(!j.ok) throw new Error(j.err||'gagal');
-    const H=j.hasil.length?j.hasil.map(x=>x.err?`<p><b>Toko ${esc(x.toko)}</b>: <span style="color:var(--retur)">${esc(x.err)}</span></p>`
-      :`<p style="margin:14px 0 6px"><b>Toko ${esc(x.toko)}</b> · ${nf(x.total7hari)} pesanan berubah 7 hari terakhir</p><pre style="white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--soft);border-radius:12px;padding:10px;margin:0">${esc(JSON.stringify({api:x.api,baris:x.baris},null,1))}</pre>`).join(''):'<p>Belum ada toko yang terhubung.</p>';
-    ks={}; $('#sheet').innerHTML=`<div class="grab"></div><div class="cal-top"><b>Tes data TikTok</b></div><div class="hint"><span>Kirim screenshot ini ke Claude untuk dicek. Tidak ada data pembeli di sini.</span></div>${H}`;
-    $('#ov').classList.add('on'); requestAnimationFrame(()=>$('#sheet').classList.add('on'));
-  }catch(x){ if(x.message!=='auth') toast('Gagal: '+x.message); }
-  b.disabled=false; b.textContent='Tes data TikTok';
-};
+function testSheet(body){
+  ks={}; $('#sheet').innerHTML=`<div class="grab"></div><div class="cal-top"><b>Tes data TikTok</b></div>
+    <div class="fm" style="flex-direction:row;gap:8px"><input id="tId" inputmode="numeric" placeholder="Order ID (kosongkan = pesanan terbaru)" style="flex:1"><button class="btn" id="tGo" type="button" style="margin:0;width:auto;padding:0 18px">Periksa</button></div>
+    <div class="hint"><span>Screenshot hasilnya dan kirim ke Claude. Tidak ada data pembeli di sini.</span></div><div id="tOut">${body||''}</div>`;
+  $('#ov').classList.add('on'); requestAnimationFrame(()=>$('#sheet').classList.add('on'));
+}
+const pre = o => `<pre style="white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--soft);border-radius:12px;padding:10px;margin:0">${esc(JSON.stringify(o,null,1))}</pre>`;
+async function runTest(id){
+  const out=$('#tOut'); if(out) out.innerHTML='<div class="count">Memeriksa…</div>';
+  try{ const j=await api({a:'ttsTest',t:S.token,id}); if(!j.ok) throw new Error(j.err||'gagal');
+    const H = id ? `<p style="margin:12px 0 6px"><b>Order ${esc(id)}</b> · Toko ${esc(j.toko)}</p>`+pre({aplikasi:j.aplikasi,tiktok_pesanan:j.tiktok_pesanan,tiktok_retur:j.tiktok_retur})
+      : (j.hasil.length?j.hasil.map(x=>x.err?`<p><b>Toko ${esc(x.toko)}</b>: <span style="color:var(--retur)">${esc(x.err)}</span></p>`
+        :`<p style="margin:14px 0 6px"><b>Toko ${esc(x.toko)}</b> · ${nf(x.total7hari)} pesanan berubah 7 hari terakhir</p>`+pre({api:x.api,baris:x.baris})).join(''):'<p>Belum ada toko yang terhubung.</p>');
+    if($('#tOut')) $('#tOut').innerHTML=H;
+  }catch(x){ if(x.message!=='auth' && $('#tOut')) $('#tOut').innerHTML=`<p style="color:var(--retur)">${esc(x.message)}</p>`; }
+}
+$('#btnTest').onclick=()=>{ testSheet(); runTest(''); };
+$('#sheet').addEventListener('click',e=>{ if(e.target.closest('#tGo')) runTest($('#tId').value.trim()); });
 /* Impor dari aplikasi lama */
 function drawLama(L){
   L=L||{}; const last=L.last;
