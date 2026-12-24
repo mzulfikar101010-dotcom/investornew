@@ -346,7 +346,7 @@ nav button.on svg{background:var(--tonal);color:var(--tonal-ink)}
         <div class="seg own hide" id="own"><button data-o="">Semua</button><button data-o="lendy">Mas Lendy</button><button data-o="husein">Mas Husein</button><button data-o="husein2">Husein 2</button></div>
         <div class="chips" id="chips"></div>
       </div>
-      <div class="count" id="oCount"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div class="count" id="oCount" style="margin:0"></div><button type="button" class="lnk hide" id="oXls" style="margin:0;padding:8px 4px;white-space:nowrap">⤓ Unduh Excel</button></div>
       <div class="list" id="oList"></div>
       <div id="oMore" style="height:1px"></div>
     </section>
@@ -393,9 +393,6 @@ nav button.on svg{background:var(--tonal);color:var(--tonal-ink)}
       <div class="card" style="padding:6px 16px" id="ttsBox"><div class="count">Memuat…</div></div>
       <button class="btn ghost" id="btnTts" style="margin-top:10px">Sinkron TikTok sekarang</button>
       <button class="btn ghost" id="btnTest" style="margin-top:8px">Tes data TikTok</button>
-      <h2>Data dari aplikasi lama</h2>
-      <div class="card" id="lamaBox"><div class="count">Memuat…</div></div>
-      <button class="btn" id="btnCmp" style="margin-top:10px">Cocokkan dengan data manual</button>
       <h2>Unggah manual (Shopee)</h2>
       <div class="dzs">
         <label class="drop dz wide" data-t="Shopee"><input type="file" accept=".xlsx,.xls,.csv" multiple><b>Toko Shopee</b><span class="dzs-s">Tarik file ke sini atau ketuk</span></label>
@@ -649,6 +646,7 @@ function renderOrders(){
     .map(([k,l,c])=>`<button class="chip${S.f===k?' on':''}" data-f="${k}">${l}<b class="num">${nf(c)}</b></button>`).join('');
   const all=S.orders.filter(matches);
   $('#oCount').textContent = S.orders.length ? nf(all.length)+' pesanan' : '';
+  $('#oXls').classList.toggle('hide', S.role!=='admin' || !all.length);
   const part=all.slice(0,S.shown);
   $('#oList').innerHTML = part.length ? part.map(o=>rowHtml(o)).join('') : '<div class="empty">'+(S.orders.length?'Tidak ada pesanan yang cocok.':'Belum ada data pesanan.')+'</div>';
   S._all=all;
@@ -714,12 +712,12 @@ function openSheet(id){
   if(o.st==='batal')   tl+=`<li style="--c:var(--batal)"><div class="k">Dibatalkan</div><div class="w">${o.cancelled?dLong(o.cancelled):'Dibatalkan'}${o.cancelBy?' · oleh '+(o.cancelBy==='User'?'pembeli':o.cancelBy==='System'?'sistem':esc(String(o.cancelBy).toLowerCase())):''}</div></li>`;
   if(o.st==='unpaid')  tl+=`<li style="--c:var(--unpaid)"><div class="k">Menunggu pembayaran</div></li>`;
   const kv=(k,v)=>v?`<div class="kv"><span>${k}</span><span>${esc(v)}</span></div>`:'';
-  $('#sheet').innerHTML = `<div class="grab"></div><div class="id num">${o.id}</div><div style="margin-top:8px"><span class="badge" style="--c:${s.c}">${s.t}</span></div><ul class="tl">${tl}</ul>${kv('Produk',o.product+(o.qty>1?' × '+o.qty:''))}${kv('Kurir',o.courier)}${kv('Jenis',o.type)}${kv('Alasan batal',o.cancelReason)}${pfDetail(o)}`;
+  $('#sheet').innerHTML = `<div class="grab"></div><div class="id num">${o.id}</div><div style="margin-top:8px"><span class="badge" style="--c:${s.c}">${s.t}</span></div><ul class="tl">${tl}</ul>${kv('Produk',o.product+(o.qty>1?' × '+o.qty:''))}${kv('Kurir',o.courier)}${kv('Jenis',o.type)}${kv('Alasan batal',o.cancelReason)}${whyDetail(o)}${pfDetail(o)}`;
   $('#ov').classList.add('on'); requestAnimationFrame(()=>$('#sheet').classList.add('on'));
 }
 function closeSheet(){
   $('#sheet').classList.remove('on'); $('#ov').classList.remove('on');
-  cmp=null; ks=null;
+  ks=null;
   if(prod){ const ch=prod.changed; prod=null; if(ch){ S.ver=''; refresh(); } }
   if(cal){ if(cal.a) S[cal.k+'2']=S[cal.k+'1']; cal=null; S.shown=60; renderOrders(); }
 }
@@ -754,6 +752,41 @@ $('#sheet').addEventListener('click',async e=>{
   r.busy=0; if(prod) drawProd();
 });
 $('#btnProd').onclick=openProd;
+
+/* ═════ Kenapa pesanan masuk kategori ini (untuk cross-check dengan TikTok) ═════ */
+function why(o){
+  const nm=k=>NAMA_INV[k]||k;
+  if(o.owner==='x') return ['Tidak','Dibuat sebelum tanggal mulai dihitung'];
+  if(o.sk==='new'){
+    if(o.st!=='selesai') return [o.st==='retur'||o.st==='batal'?'Tidak':'Belum', ST[o.st].t+' (skema bagi profit)'];
+    return o.ket==='cair'?['Belum','Selesai, menunggu uang cair (skema bagi profit)'] : o.ket==='modal'?['Belum','Selesai, modal produk belum diisi'] : ['Ya','Selesai, bagi profit '+pct()+' dibagi rata'];
+  }
+  if(o.st==='selesai') return o.owner ? ['Ya','Selesai, dibagi ke '+nm(o.owner)] : ['Belum','Selesai, menunggu giliran dibagi'];
+  if(o.st==='retur') return ['Tidak','Retur: barang dikembalikan / refund'+(o.owner?' (pernah tercatat milik '+nm(o.owner)+', tidak dihitung)':'')];
+  if(o.st==='batal') return ['Tidak','Dibatalkan'];
+  return ['Belum','Belum Selesai: '+ST[o.st].t];
+}
+function whyDetail(o){
+  if(S.role!=='admin') return '';
+  const [d,a]=why(o);
+  return `<div class="kv"><span>Dihitung komisi</span><span style="font-weight:700;color:${d==='Ya'?'var(--selesai)':d==='Tidak'?'var(--retur)':'var(--diproses)'}">${d}</span></div><div class="kv"><span>Alasan</span><span>${esc(a)}</span></div>`;
+}
+$('#oXls').onclick=async()=>{
+  const L=S._all||[]; if(!L.length) return;
+  const b=$('#oXls'); b.disabled=true; b.textContent='Menyiapkan…';
+  try{
+    await loadLib();
+    const head=['Order ID','Toko','Produk','Jumlah','Dibuat','Dibayar','Dikemas','Dikirim','Sampai','Dibatalkan','Status','Substatus','Tipe batal/retur','Dibatalkan oleh','Alasan batal','Kurir','Kategori di aplikasi','Dihitung komisi','Alasan','Pemilik'];
+    const pf=L.some(o=>o.sk==='new'); if(pf) head.push('Uang cair','Modal+operasional','Profit usaha','Investor '+pct(),'Per investor','Profit pribadi');
+    const rows=L.map(o=>{ const [d,a]=why(o); const r=[o.id,o.toko,o.product,+o.qty||o.qty,o.created,o.paid,o.rts,o.shipped,o.delivered,o.cancelled,o.status,o.substatus,o.ctype,o.cancelBy,o.cancelReason,o.courier,ST[o.st].t,d,a,o.owner&&o.owner!=='x'?(NAMA_INV[o.owner]||o.owner):''];
+      if(pf) r.push(o.cair??'',o.modal??'',o.profit??'',o.inv??'',o.bagi??'',o.pribadi??''); return r; });
+    const ws=XLSX.utils.aoa_to_sheet([head].concat(rows)); ws['!cols']=head.map((h,i)=>({wch:i===0?20:i===2?40:i===18?38:14}));
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Pesanan');
+    XLSX.writeFile(wb,'Pesanan_'+(S.tk||'Semua')+'_'+todayStr()+'.xlsx');
+    toast(nf(rows.length)+' pesanan diunduh');
+  }catch(x){ toast('Gagal membuat file: '+x.message); }
+  b.disabled=false; b.textContent='⤓ Unduh Excel';
+};
 
 /* ═════ Skema baru: bagi profit ═════
  * Pesanan dibuat mulai tanggal cut off: profit usaha = uang cair − modal − operasional.
@@ -937,9 +970,6 @@ function renderTarik(){
   $('#tLbl').textContent = adm ? 'Saldo '+NAMA_INV[inv] : 'Saldo tersedia';
   $('#tSaldo').textContent=rp(sal); $('#tSub').textContent=saldoSub(saldoOf(inv));
   $('#tForm').classList.toggle('hide',!adm);
-  if(adm){ const ik=!!S.sk.ikut, b=$('#tBtn'); b.disabled=ik; b.textContent=ik?'Catat di aplikasi lama':'Tarik';
-    let n=$('#tIkut'); if(!n){ n=document.createElement('div'); n.id='tIkut'; n.className='count'; n.style.textAlign='left'; $('#tForm').appendChild(n); }
-    n.innerHTML = ik ? 'Sedang <b>disamakan dengan aplikasi lama</b>: catat penarikan di aplikasi lama, nanti otomatis tersalin ke sini (paling lama 30 menit).' : ''; }
   const list=S.wd.filter(w=>w.inv===inv);
   $('#tList').innerHTML = list.length ? list.map(w=>`<div class="row wd${w.batal?' off':''}"><div class="a"><span class="id num">−${w.rp?rp(w.jumlah):nf(w.jumlah)+' paket ('+rp(wdRp(w))+')'}</span>${w.batal?'<span class="badge" style="--c:var(--batal)">Dibatalkan</span>':''}</div>${w.catatan?`<div class="p" style="white-space:normal">${esc(w.catatan)}</div>`:''}<div class="m"><span>${dLong(w.waktu)}</span><span>Sisa ${w.rp?rp(w.sesudah):nf(w.sesudah)+' paket'}</span></div>${w.batal?`<div class="m"><span>Dibatalkan ${dLong(w.batal)}</span></div>`:(adm?`<button class="lnk" data-id="${w.id}">Batalkan</button>`:'')}</div>`).join('') : '<div class="empty">Belum ada penarikan.</div>';
 }
@@ -1141,7 +1171,6 @@ function drawTts(j){
     act+=a(`ks="${esc(t.toko)}"`,'Atur');
     return `<div class="pr"><span class="dot" style="background:${t.terhubung&&!t.err?'var(--selesai)':t.terhubung?'var(--diproses)':'var(--unpaid)'}"></span><span class="t">Toko ${esc(t.toko)}<small>${sub}</small></span>${act}</div>`;
   }).join('') + `<div class="count" style="text-align:left">${j.trigger?'Sinkron otomatis aktif: tiap 30 menit.':'Sinkron otomatis aktif sendiri setelah ada toko yang terhubung.'}</div>`;
-  drawLama(j.lama);
 }
 /* Atur kunci toko (pengganti Script Properties) */
 function ksOpen(toko){
@@ -1189,130 +1218,6 @@ async function runTest(id){
 }
 $('#btnTest').onclick=()=>{ testSheet(); runTest(''); };
 $('#sheet').addEventListener('click',e=>{ if(e.target.closest('#tGo')) runTest($('#tId').value.trim()); });
-/* Impor dari aplikasi lama */
-function drawLama(L){
-  L=L||{}; const last=L.last;
-  $('#lamaBox').innerHTML=`<div class="fm" style="gap:8px">
-    <span style="font-size:13px;color:var(--mute)">Salin pesanan toko lain, pemilik, penarikan &amp; produk tidak dihitung dari aplikasi lama dengan sekali klik.${(L.lewat||[]).length?` Toko yang sudah terhubung TikTok (<b>${esc(L.lewat.join(', '))}</b>) dilewati, karena datanya diambil langsung dari TikTok.`:''} Aplikasi lama tidak diubah. Aman diulang (tidak dobel).</span>
-    <input id="lamaLink" placeholder="${L.ada?'Link Sheet lama tersimpan (isi untuk mengganti)':'Tempel link Google Sheet aplikasi lama'}" autocomplete="off">
-    <button class="btn" id="lamaGo" type="button" style="margin-top:0">Impor sekarang</button>
-    ${L.ada ? (L.ikut
-      ? `<div class="hint" style="margin:0"><span><b>✓ Disamakan dengan aplikasi lama.</b> Pemilik pesanan &amp; saldo investor selalu sama persis. Setiap ada upload/penarikan baru di aplikasi lama, otomatis tersalin ke sini paling lama 30 menit (status Nafi tetap dari TikTok).</span></div>
-         <button class="lnk" id="ikutOff" type="button" style="color:var(--retur)">Berhenti menyamakan (pindah penuh ke aplikasi ini)</button>`
-      : `<div class="hint" style="margin:0"><span>Tidak disamakan: aplikasi ini membagi pemilik sendiri.</span></div><button class="lnk" id="ikutOn" type="button">Samakan lagi dengan aplikasi lama</button>`) : ''}
-    <div class="count" style="text-align:left;margin:0">${last?(last.err?`<span style="color:var(--retur)">Gagal ${esc(last.at)}: ${esc(last.err)}</span>`:`Terakhir ${esc(last.at)}: ${esc(String(last.ring||'').replace('Impor aplikasi lama: ',''))}`):'Belum pernah impor.'}</div></div>`;
-}
-$('#lamaBox').addEventListener('click',async e=>{
-  if(e.target.closest('#lamaGo')){
-    const b=$('#lamaGo'); b.disabled=true; b.textContent='Mengimpor… (1–3 menit, jangan ditutup)';
-    try{ const j=await api({a:'impor',t:S.token,link:$('#lamaLink').value}); drawLama(j.lama); if(!j.ok) throw new Error(j.err||'gagal');
-      toast('Impor selesai'); S.ver=''; await refresh(); loadHist(); }
-    catch(x){ if(x.message!=='auth') toast('Gagal impor: '+x.message); const g=$('#lamaGo'); if(g){ g.disabled=false; g.textContent='Impor sekarang'; } }
-  }
-  const ik=e.target.closest('#ikutOff,#ikutOn');
-  if(ik){
-    const on=ik.id==='ikutOn';
-    if(!on && !confirm('Berhenti menyamakan dengan aplikasi lama?\n\nMulai sekarang aplikasi ini membagi pemilik sendiri (melanjutkan giliran terakhir aplikasi lama), dan penarikan dicatat di sini. Lakukan ini kalau sudah tidak upload di aplikasi lama lagi.')) return;
-    ik.disabled=true; ik.textContent=on?'Menyamakan… (1–3 menit)':'Memproses…';
-    try{ const j=await api({a:'ikutLama',t:S.token,on}); drawLama(j.lama); if(!j.ok) throw new Error(j.err||'gagal'); toast(on?'Disamakan dengan aplikasi lama':'Berhenti menyamakan'); S.ver=''; await refresh(); }
-    catch(x){ if(x.message!=='auth') toast('Gagal: '+x.message); }
-  }
-});
-async function loadTts(){ try{ drawTts(await api({a:'ttsStatus',t:S.token})); }catch(e){ if(e.message!=='auth') drawTts(null); } }
-$('#btnTts').onclick = async () => {
-  const b=$('#btnTts'); b.disabled=true; b.textContent='Menyinkron… (bisa sampai beberapa menit)';
-  try{
-    const j=await api({a:'ttsSync',t:S.token}); if(!j.ok) throw new Error(j.err||'gagal');
-    drawTts(j.status);
-    const h=Object.values(j.hasil||{}), ok=h.filter(x=>x.ok);
-    toast(h.length ? nf(ok.reduce((a,x)=>a+x.baru,0))+' baru · '+nf(ok.reduce((a,x)=>a+x.diperbarui,0))+' diperbarui'+(ok.length<h.length?' · ada toko gagal':'') : 'Belum ada toko yang terhubung');
-    S.ver=''; await refresh(); loadHist();
-  }catch(x){ if(x.message!=='auth') toast('Gagal sinkron: '+x.message); }
-  b.disabled=false; b.textContent='Sinkron TikTok sekarang';
-};
-
-/* ═════ Cocokkan dengan aplikasi lama (data unggah manual) ═════
- * Hanya MEMBACA data aplikasi lama (aksi 'data' dengan sandi admin lama). Tidak ada yang diubah di sana. */
-let cmp=null;
-const RK={unpaid:0,diproses:1,transit:2,terkirim:3,selesai:4,batal:5,retur:6};
-const CK=[['cek','Perlu dicek'],['lama','Hanya di data manual'],['baru','Hanya di API'],['wajar','API lebih baru']];
-function cmpOpen(){
-  cmp={tab:'cek',from:'',res:null,msg:''};
-  $('#ov').classList.add('on'); requestAnimationFrame(()=>$('#sheet').classList.add('on'));
-  if(!C.API_LAMA){ cmp.msg='Isi API_LAMA di config.js dulu.'; return cmpDraw(); }
-  ls.get('lamaTk') ? cmpLoad() : cmpDraw();
-}
-function cmpDraw(){
-  const h='<div class="grab"></div><div class="cal-top"><b>Cocokkan dengan data manual</b></div>';
-  if(!ls.get('lamaTk')){
-    $('#sheet').innerHTML=h+`<div class="hint"><span>Masukkan sandi <b>admin aplikasi lama</b>. Data aplikasi lama hanya dibaca untuk dibandingkan, tidak diubah.</span></div>
-      <div class="fm"><input id="cmpP" type="password" placeholder="Sandi admin aplikasi lama" autocomplete="off"><button class="btn" id="cmpGo" type="button">Bandingkan</button><div class="err" id="cmpE">${esc(cmp.msg)}</div></div>`;
-    return;
-  }
-  if(!cmp.res){ $('#sheet').innerHTML=h+`<div class="empty">${esc(cmp.msg||'Memuat data aplikasi lama…')}</div>`; return; }
-  const r=cmp.res, L=r[cmp.tab];
-  const tabs=CK.map(([k,l])=>`<button class="chip${cmp.tab===k?' on':''}" data-ct="${k}">${l}<b class="num">${nf(r[k].length)}</b></button>`).join('');
-  const per=Object.keys(r.toko).sort().map(t=>{ const x=r.toko[t]; return `<tr><td>${esc(t)}</td><td class="num">${nf(x.m)}</td><td class="num">${nf(x.a)}</td><td class="num">${nf(x.c)}</td></tr>`; }).join('');
-  const line=x=>`<div class="row" style="padding:10px 12px"><div class="a"><span class="id num">${x.id}</span><span class="m" style="margin:0">${esc(x.toko||'')}</span></div><div class="m"><span>Dibuat ${dShort(x.created)}</span><span>${x.lama?'Manual: <b style="color:'+ST[x.lama].c+'">'+ST[x.lama].t+'</b>':'Manual: –'}</span><span>${x.baru?'API: <b style="color:'+ST[x.baru].c+'">'+ST[x.baru].t+'</b>':'API: –'}</span></div></div>`;
-  const note={cek:'Status berbeda dan bukan karena data manual lebih lama (mis. manual Selesai tapi API Retur). Ini yang paling penting diperiksa.',
-    lama:'Ada di data manual tapi tidak ditemukan lewat API. Bisa karena toko belum dihubungkan, sinkron pertama belum selesai, atau produknya dimatikan di salah satu aplikasi.',
-    baru:'Ada di API tapi belum ada di data manual. Wajar untuk pesanan yang dibuat setelah file terakhir diunggah.',
-    wajar:'Status API lebih maju dari data manual (mis. manual Dikirim, API Selesai). Wajar karena file manual diambil lebih awal.'}[cmp.tab];
-  $('#sheet').innerHTML=h+`<div class="fm" style="flex-direction:row;align-items:center;gap:8px;margin-bottom:10px"><span class="count" style="margin:0;white-space:nowrap">Dibuat mulai</span><input id="cmpF" type="date" value="${r.from}" style="height:40px"></div>
-    <div class="card" style="padding:10px 14px"><table><thead><tr><th>Toko</th><th>Manual</th><th>API</th><th>Cocok persis</th></tr></thead><tbody>${per||'<tr><td colspan="4">Tidak ada data</td></tr>'}</tbody></table></div>
-    <div class="chips">${tabs}</div><div class="count">${note}</div>
-    ${L.length?`<button class="btn ghost" id="cmpCopy" type="button" style="height:40px;margin:0 0 8px">Salin ${nf(L.length)} Order ID</button>`:''}
-    <div class="list">${L.slice(0,300).map(line).join('')||'<div class="empty">Tidak ada. 👍</div>'}${L.length>300?`<div class="count">… dan ${nf(L.length-300)} lainnya (salin ID untuk melihat semua)</div>`:''}</div>
-    <button class="lnk" id="cmpOut" type="button" style="margin-top:14px">Keluar dari aplikasi lama</button>`;
-}
-async function cmpLoad(){
-  cmp.res=null; cmp.msg=''; cmpDraw();
-  try{
-    const j=await fetch(C.API_LAMA,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({a:'data',t:ls.get('lamaTk')})}).then(r=>r.json());
-    if(!cmp) return;
-    if(j.auth){ ls.del('lamaTk'); cmp.msg='Sesi aplikasi lama berakhir. Masukkan sandi lagi.'; return cmpDraw(); }
-    if(!j.ok) throw new Error(j.err||'gagal');
-    const ix={}; j.cols.forEach((c,i)=>ix[c]=i);
-    cmp.old=j.rows.map(r=>{ const o={}; j.cols.forEach(c=>o[c]=String(r[ix[c]]??'')); o.st=derive(o); return o; }).filter(o=>o.toko!=='Shopee');
-    cmpRun();
-  }catch(x){ if(cmp){ cmp.msg='Tidak bisa memuat aplikasi lama: '+x.message; cmpDraw(); } }
-}
-function cmpRun(from){
-  const neu=S.all.filter(o=>o.plat==='tiktok');
-  if(from===undefined) from=neu.reduce((m,o)=>o.created&&(!m||o.created<m)?o.created:m,'').slice(0,10);
-  const ok=o=>!from||(o.created||'').slice(0,10)>=from;
-  const A=new Map(neu.filter(ok).map(o=>[o.id,o])), M=new Map(cmp.old.filter(ok).map(o=>[o.id,o]));
-  const r={from,toko:{},cek:[],lama:[],baru:[],wajar:[]};
-  const T=t=>r.toko[t||'(tanpa toko)']||(r.toko[t||'(tanpa toko)']={m:0,a:0,c:0});
-  const it=(m,a)=>({id:(m||a).id,toko:(a||m).toko,created:(a||m).created,lama:m&&m.st,baru:a&&a.st});
-  M.forEach((m,id)=>{ T(m.toko).m++; const a=A.get(id);
-    if(!a) return r.lama.push(it(m,null));
-    if(a.st===m.st){ T(a.toko).c++; return; }
-    const x=RK[m.st], y=RK[a.st];
-    (y>x && x<4) ? r.wajar.push(it(m,a)) : r.cek.push(it(m,a));   // manual belum final & API lebih maju = wajar
-  });
-  A.forEach((a,id)=>{ T(a.toko).a++; if(!M.has(id)) r.baru.push(it(null,a)); });
-  ['cek','lama','baru','wajar'].forEach(k=>r[k].sort((p,q)=>(q.created||'').localeCompare(p.created||'')));
-  cmp.res=r; cmpDraw();
-}
-$('#btnCmp').onclick=cmpOpen;
-$('#sheet').addEventListener('click',async e=>{
-  if(!cmp) return;
-  const t=e.target.closest('[data-ct]'); if(t){ cmp.tab=t.dataset.ct; return cmpDraw(); }
-  if(e.target.closest('#cmpCopy')){ const ids=cmp.res[cmp.tab].map(x=>x.id).join('\n'); try{ await navigator.clipboard.writeText(ids); toast('Order ID disalin'); }catch(x){ prompt('Salin Order ID:',ids); } return; }
-  if(e.target.closest('#cmpOut')){ ls.del('lamaTk'); cmp.res=null; cmp.msg=''; return cmpDraw(); }
-  if(e.target.closest('#cmpGo')){
-    const p=$('#cmpP').value, E=$('#cmpE'); if(!p) return; const b=e.target.closest('#cmpGo'); b.disabled=true; b.textContent='Memeriksa…'; E.textContent='';
-    try{
-      const j=await fetch(C.API_LAMA,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({a:'login',p})}).then(r=>r.json());
-      if(j.ok&&j.role==='admin'){ ls.set('lamaTk',j.token); cmpLoad(); return; }
-      E.textContent = j.ok ? 'Itu sandi investor. Perlu sandi admin.' : j.locked ? 'Aplikasi lama terkunci '+j.minutes+' menit.' : 'Sandi salah. Sisa percobaan: '+j.left+'.';
-    }catch(x){ E.textContent='Tidak bisa terhubung ke aplikasi lama.'; }
-    b.disabled=false; b.textContent='Bandingkan';
-  }
-});
-$('#sheet').addEventListener('change',e=>{ if(cmp&&cmp.old&&e.target.id==='cmpF'){ cmp.tab=cmp.tab; cmpRun(e.target.value); } });
-
 /* ═════ Pasang aplikasi ═════ */
 let dp; window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); dp=e; $('#btnInstall').classList.remove('hide'); });
 $('#btnInstall').onclick = async()=>{ if(dp){ dp.prompt(); await dp.userChoice; dp=null; $('#btnInstall').classList.add('hide'); } };
