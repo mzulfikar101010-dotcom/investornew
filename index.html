@@ -937,6 +937,9 @@ function renderTarik(){
   $('#tLbl').textContent = adm ? 'Saldo '+NAMA_INV[inv] : 'Saldo tersedia';
   $('#tSaldo').textContent=rp(sal); $('#tSub').textContent=saldoSub(saldoOf(inv));
   $('#tForm').classList.toggle('hide',!adm);
+  if(adm){ const ik=!!S.sk.ikut, b=$('#tBtn'); b.disabled=ik; b.textContent=ik?'Catat di aplikasi lama':'Tarik';
+    let n=$('#tIkut'); if(!n){ n=document.createElement('div'); n.id='tIkut'; n.className='count'; n.style.textAlign='left'; $('#tForm').appendChild(n); }
+    n.innerHTML = ik ? 'Sedang <b>disamakan dengan aplikasi lama</b>: catat penarikan di aplikasi lama, nanti otomatis tersalin ke sini (paling lama 30 menit).' : ''; }
   const list=S.wd.filter(w=>w.inv===inv);
   $('#tList').innerHTML = list.length ? list.map(w=>`<div class="row wd${w.batal?' off':''}"><div class="a"><span class="id num">−${w.rp?rp(w.jumlah):nf(w.jumlah)+' paket ('+rp(wdRp(w))+')'}</span>${w.batal?'<span class="badge" style="--c:var(--batal)">Dibatalkan</span>':''}</div>${w.catatan?`<div class="p" style="white-space:normal">${esc(w.catatan)}</div>`:''}<div class="m"><span>${dLong(w.waktu)}</span><span>Sisa ${w.rp?rp(w.sesudah):nf(w.sesudah)+' paket'}</span></div>${w.batal?`<div class="m"><span>Dibatalkan ${dLong(w.batal)}</span></div>`:(adm?`<button class="lnk" data-id="${w.id}">Batalkan</button>`:'')}</div>`).join('') : '<div class="empty">Belum ada penarikan.</div>';
 }
@@ -1193,7 +1196,10 @@ function drawLama(L){
     <span style="font-size:13px;color:var(--mute)">Salin pesanan toko lain, pemilik, penarikan &amp; produk tidak dihitung dari aplikasi lama dengan sekali klik.${(L.lewat||[]).length?` Toko yang sudah terhubung TikTok (<b>${esc(L.lewat.join(', '))}</b>) dilewati, karena datanya diambil langsung dari TikTok.`:''} Aplikasi lama tidak diubah. Aman diulang (tidak dobel).</span>
     <input id="lamaLink" placeholder="${L.ada?'Link Sheet lama tersimpan (isi untuk mengganti)':'Tempel link Google Sheet aplikasi lama'}" autocomplete="off">
     <button class="btn" id="lamaGo" type="button" style="margin-top:0">Impor sekarang</button>
-    <div class="pr" style="border:0;padding:4px 0"><span class="t">Impor otomatis tiap malam<small>Jam 23.00, selama masih upload manual di aplikasi lama</small></span><button type="button" class="sw${L.auto?' on':''}" id="lamaAuto" aria-label="Impor otomatis"></button></div>
+    ${L.ada ? (L.ikut
+      ? `<div class="hint" style="margin:0"><span><b>✓ Disamakan dengan aplikasi lama.</b> Pemilik pesanan &amp; saldo investor selalu sama persis. Setiap ada upload/penarikan baru di aplikasi lama, otomatis tersalin ke sini paling lama 30 menit (status Nafi tetap dari TikTok).</span></div>
+         <button class="lnk" id="ikutOff" type="button" style="color:var(--retur)">Berhenti menyamakan (pindah penuh ke aplikasi ini)</button>`
+      : `<div class="hint" style="margin:0"><span>Tidak disamakan: aplikasi ini membagi pemilik sendiri.</span></div><button class="lnk" id="ikutOn" type="button">Samakan lagi dengan aplikasi lama</button>`) : ''}
     <div class="count" style="text-align:left;margin:0">${last?(last.err?`<span style="color:var(--retur)">Gagal ${esc(last.at)}: ${esc(last.err)}</span>`:`Terakhir ${esc(last.at)}: ${esc(String(last.ring||'').replace('Impor aplikasi lama: ',''))}`):'Belum pernah impor.'}</div></div>`;
 }
 $('#lamaBox').addEventListener('click',async e=>{
@@ -1203,10 +1209,13 @@ $('#lamaBox').addEventListener('click',async e=>{
       toast('Impor selesai'); S.ver=''; await refresh(); loadHist(); }
     catch(x){ if(x.message!=='auth') toast('Gagal impor: '+x.message); const g=$('#lamaGo'); if(g){ g.disabled=false; g.textContent='Impor sekarang'; } }
   }
-  if(e.target.closest('#lamaAuto')){
-    const on=!e.target.closest('#lamaAuto').classList.contains('on');
-    try{ const j=await api({a:'imporAuto',t:S.token,on}); if(!j.ok) throw new Error(j.err||'gagal'); drawLama(j.lama); toast(on?'Impor otomatis aktif (23.00)':'Impor otomatis dimatikan'); }
-    catch(x){ if(x.message!=='auth') toast(x.message); }
+  const ik=e.target.closest('#ikutOff,#ikutOn');
+  if(ik){
+    const on=ik.id==='ikutOn';
+    if(!on && !confirm('Berhenti menyamakan dengan aplikasi lama?\n\nMulai sekarang aplikasi ini membagi pemilik sendiri (melanjutkan giliran terakhir aplikasi lama), dan penarikan dicatat di sini. Lakukan ini kalau sudah tidak upload di aplikasi lama lagi.')) return;
+    ik.disabled=true; ik.textContent=on?'Menyamakan… (1–3 menit)':'Memproses…';
+    try{ const j=await api({a:'ikutLama',t:S.token,on}); drawLama(j.lama); if(!j.ok) throw new Error(j.err||'gagal'); toast(on?'Disamakan dengan aplikasi lama':'Berhenti menyamakan'); S.ver=''; await refresh(); }
+    catch(x){ if(x.message!=='auth') toast('Gagal: '+x.message); }
   }
 });
 async function loadTts(){ try{ drawTts(await api({a:'ttsStatus',t:S.token})); }catch(e){ if(e.message!=='auth') drawTts(null); } }
